@@ -360,7 +360,7 @@ GIFs should be fun for everyone in the chat.
   `mcp-rate-limit` (path prefix `/mcp`, fixed window of 60 s, **60 requests
   per IP**, HTTP 429 when exceeded; 1 rule and 1 million allowed
   requests/month are included on Hobby). In-memory per-IP and global
-  limiters in the Edge Function are **off by default** and are not set on
+  limiters in the Vercel Function are **off by default** and are not set on
   the public deployment. Self-hosters on other platforms can enable them
   with `RATE_LIMIT_PER_IP` and `RATE_LIMIT_GLOBAL` (requests per 60 s;
   unset or 0 disables). Enabled in-memory limiters return HTTP 429 with
@@ -375,6 +375,11 @@ GIFs should be fun for everyone in the chat.
   requests/minute and 200/day per server IP and often returns 504s, so it is
   only a fallback: in `source=auto` it is given a 2 s timeout (8 s when
   Openverse is requested explicitly) and pauses for 60 s after a failure.
+- The public function `maxDuration` is 90 s, above the worst-case search
+  path (KLIPY, Commons retries, Openverse fallback) and well below
+  Vercel's 300 s default. `subscriptions/listen` is acknowledged and
+  closed immediately: the tool list does not change, so the server
+  advertises `tools.listChanged: false`.
 
 ## Run your own copy
 
@@ -395,9 +400,10 @@ npx vercel                    # preview
 npx vercel --prod             # production, default *.vercel.app URL
 ```
 
-`api/index.ts` is an Edge Function that reuses the shared HTTP core
+`api/index.ts` is a Node.js Function that reuses the shared HTTP core
 (`src/app.ts`) and serves `/`, `/health` and `/mcp`. `vercel.json` rewrites
-those paths to the function. CI deploys through GitHub Actions with the
+those paths to the function and sets `maxDuration` to 90 s (also exported
+from `src/vercel.ts`). CI deploys through GitHub Actions with the
 Vercel CLI (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` repository
 secrets). Vercel's own Git auto-deploy is not used, so a push does not
 deploy twice. In-memory rate limits stay off unless you set
@@ -445,7 +451,7 @@ Layout: `src/sources/` (KLIPY, Commons and Openverse clients and mapping),
 `src/search.ts` (provider order, fallback, caching), `src/safety.ts`,
 `src/server.ts` (MCP tools), `src/landing.ts` (the homepage),
 `src/app.ts` (shared HTTP), `src/vercel.ts` /
-`api/index.ts` (Vercel Edge entry), `src/worker.ts` (Workers self-host entry), `src/stdio.ts`.
+`api/index.ts` (Vercel Node.js entry), `src/worker.ts` (Workers self-host entry), `src/stdio.ts`.
 Design rationale: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## License

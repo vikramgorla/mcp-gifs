@@ -34,8 +34,8 @@ and ask partners to get **written approval** for server-side requests and
 caching. An MCP server is server-side by design: the AI client calls
 mcp-gifs, and mcp-gifs calls KLIPY. What it does:
 
-- Calls `api.klipy.com` from Vercel Edge Functions (and from a user's own
-  machine when run locally over stdio).
+- Calls `api.klipy.com` from the Vercel Node.js Function (and from a user's
+  own machine when run locally over stdio).
 - Caches **API responses** (JSON metadata) only as long as KLIPY's own
   response headers allow (`Cache-Control` / `Expires`), and not at all when
   KLIPY sends `no-store`, `no-cache`, `private` or no caching headers.

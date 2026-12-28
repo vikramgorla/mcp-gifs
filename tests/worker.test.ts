@@ -30,6 +30,7 @@ describe('worker HTTP surface', () => {
     expect(init.res.status).toBe(200);
     expect(init.res.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(init.msg.result.serverInfo).toMatchObject({ name: 'mcp-gifs' });
+    expect(init.msg.result.capabilities.tools.listChanged).toBe(false);
 
     const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
     expect(list.msg.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(['get_gif', 'search_gifs']);

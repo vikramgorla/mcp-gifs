@@ -102,14 +102,19 @@ stdio entry using `serveStdio` from `@modelcontextprotocol/server/stdio`.
   Workers free plan. One HTTP request = one fresh server instance.
 - Tool schemas are zod v4 (Standard Schema), which the SDK uses for both
   validation and the JSON Schema shown in `tools/list`.
+- The tool list is fixed at startup (`search_gifs`, `get_gif`, and
+  `trending_gifs` when KLIPY is configured). v0.5.1 advertises
+  `tools.listChanged: false`. SDK 2.4 otherwise defaults `listChanged` to
+  true when tools are registered, which makes `subscriptions/listen` keep
+  the SSE response open. See decision 10.
 
 ## 5. Hosting: Vercel Hobby for the public instance (v0.2.0)
 
-**Decision.** The public instance runs on **Vercel Hobby** (free) as an Edge
-Function, at `https://gifs.vikram-gorla.com` (and the default
-`*.vercel.app` URL). Cloudflare Workers remains a supported self-host
-target (`src/worker.ts`, `wrangler.jsonc`) but is no longer the hosted
-copy.
+**Decision.** The public instance runs on **Vercel Hobby** (free) as a
+Node.js Function (v0.5.1; v0.2.0–v0.5.0 used the Edge runtime), at
+`https://gifs.vikram-gorla.com` (and the default `*.vercel.app` URL).
+Cloudflare Workers remains a supported self-host target (`src/worker.ts`,
+`wrangler.jsonc`) but is no longer the hosted copy.
 
 **Why we moved.** The Cloudflare account is on Workers Paid, which is
 billed account-wide ($0.30 per extra million requests after the included
@@ -119,9 +124,14 @@ the project **pauses** until the next period. Hobby also includes a custom
 domain (up to 50 per project) and one Firewall rate-limit rule with
 1 million allowed requests/month.
 
-**Why Edge, not Node.** The handler is already written against the Web
-Fetch API (it ran on workerd). Edge avoids a full Node isolate and keeps
-Active CPU use down on a plan that includes only 4 CPU-hours/month.
+**Why Edge at first (v0.2.0).** The handler is already written against the
+Web Fetch API (it ran on workerd). Edge avoided a full Node isolate.
+
+**Why Node.js from v0.5.1.** Vercel's Edge runtime ignores `maxDuration`
+and always allows a streamed response to last 300 s. Node.js honors
+`maxDuration` in the function `config` (and in `vercel.json`). Both
+runtimes run on Fluid Compute with Active CPU pricing, and Node.js accepts
+the same `{ fetch }` web handler. See decision 10.
 
 **What we did not do.** No Pro upgrade, no paid add-on, no extra domains
 beyond `gifs.vikram-gorla.com`, and no Vercel Git auto-deploy (GitHub
@@ -146,7 +156,7 @@ their own copy to `workers.dev`. Worker name `mcp-gifs`,
   60 s, 60 requests per IP, HTTP 429 when exceeded). It is included on
   Hobby (1 rule per project, 1 million allowed requests/month; counters
   are per region) and was added in the dashboard after the 0.2.0 release.
-  In-memory per-IP and global limiters in the Edge Function are **off by
+  In-memory per-IP and global limiters in the Vercel Function are **off by
   default** and are not configured on the public deployment. Self-hosters
   on Vercel or other platforms can opt in with `RATE_LIMIT_PER_IP` and
   `RATE_LIMIT_GLOBAL` (requests per 60 s; unset or 0 disables). Those
@@ -241,3 +251,39 @@ use and a production key have been requested from KLIPY. An MCP server cannot
 call KLIPY from the end user's device; the request text and Partner Panel
 notes are in [KLIPY.md](KLIPY.md). The share-trigger endpoint is not called
 because a server cannot see whether the user actually sent a GIF.
+
+## 10. No long-lived MCP streams on the public host (v0.5.1)
+
+**Decision.** The public server does not keep any MCP response stream
+open. `tools.listChanged` is advertised as false. `subscriptions/listen`
+is acknowledged with the subset of notifications the server can deliver
+(none) and then completed. The Vercel Node.js function `maxDuration` is
+90 s.
+
+**Why.** On 2026-12-28 the Hobby project had used 272.8 of 360 GB-hours
+of Fluid Provisioned Memory, at about 45–50 GB-hours/day since 2026-12-24.
+That is one 2 GB instance held busy around the clock. Production
+`POST /mcp` with protocol 2026-07-28, method `subscriptions/listen` and
+`notifications: { toolsListChanged: true }` returned 200
+`text/event-stream`, sent `notifications/subscriptions/acknowledged`, and
+stayed open until the client or the platform timeout. A listen for
+`promptsListChanged` (not advertised) closed immediately. GET `/mcp` was
+already 405. Normal searches finished in under a second.
+
+`@modelcontextprotocol/server` 2.4 sets `tools.listChanged` to true when
+tools are registered unless the constructor already set the bit. The
+listen router honors `toolsListChanged` only when that capability is
+advertised; an empty honored filter is acknowledged and closed with a
+graceful `subscriptions/listen` result (`resultType: "complete"`). That
+is the spec-compliant close, so a client is not pushed into a tight error
+retry loop. The tool list never changes, so there is nothing to notify.
+
+**Duration backstop.** Worst-case legitimate `search_gifs` with
+`source=auto` and a KLIPY miss on a multi-word query: KLIPY 5 s (no
+retry) + Commons strict query 18 s (8 s timeout, one retry when
+`Retry-After` is at most 2 s) + Commons relaxed query 18 s + Openverse
+2 s + Commons frame-count check 18 s = 61 s. `maxDuration` is 90 s, above
+that budget and well below the 300 s Hobby default. Confirmed against
+Vercel docs (2026-12-16): Node.js `/api` functions honor `config.maxDuration`;
+the Edge runtime has a separate 25 s first-byte / 300 s stream limit and
+does not use `maxDuration`.

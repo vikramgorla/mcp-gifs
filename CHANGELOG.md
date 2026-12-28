@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
+### Fixed
+- `subscriptions/listen` no longer holds the HTTP response open. The SDK
+  advertised `tools.listChanged: true` by default, so a listen for
+  `toolsListChanged` was acknowledged and kept streaming until Vercel's
+  300 s function timeout. Clients that reconnect then kept one 2 GB
+  instance busy around the clock and burned Fluid Provisioned Memory.
+  The tool list never changes, so the server now advertises
+  `listChanged: false`. A listen is acknowledged with an empty filter and
+  closed with a graceful `subscriptions/listen` result, matching the
+  existing behaviour for notification types this server does not support.
+- GET and DELETE on `/mcp` stay 405. No other MCP method on this server
+  opens a long-lived stream.
+
+### Changed
+- The public Vercel function runs on the Node.js runtime so `maxDuration`
+  is honored. The Edge runtime ignores `maxDuration` and always allows a
+  300 s stream after the first byte. `maxDuration` is 90 s: above the
+  ~61 s worst-case `search_gifs` path (KLIPY timeout, Commons strict and
+  relaxed queries with one short retry each, Openverse fallback, Commons
+  frame-count check) and well below 300 s.
+
 ## [0.5.0] - 2026-11-22
 
 ### Changed

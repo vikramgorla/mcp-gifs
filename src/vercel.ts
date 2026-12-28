@@ -2,8 +2,17 @@ import { MemoryCache } from './cache.js';
 import { createHttpApp } from './app.js';
 import { clientIpFromHeaders, memoryLimitersFromEnv } from './limit.js';
 
-/** Edge runtime keeps this I/O-bound server off a full Node isolate. */
-export const config = { runtime: 'edge' as const };
+/**
+ * Node.js runtime (the Vercel default). `maxDuration` is honored here;
+ * the Edge runtime ignores it and always allows a 300 s stream.
+ *
+ * Worst-case legitimate `search_gifs` (`source=auto`, KLIPY miss, multi-word
+ * query): KLIPY 5 s + Commons strict 18 s (8 s timeout, one retry after at
+ * most 2 s) + Commons relaxed 18 s + Openverse 2 s + Commons frame-count
+ * check 18 s = 61 s. 90 s leaves margin for cold start and JSON work and
+ * stays well below the 300 s Hobby default.
+ */
+export const config = { maxDuration: 90 };
 
 const cache = new MemoryCache();
 

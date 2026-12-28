@@ -41,6 +41,10 @@ export function createServer(deps: SearchDeps = {}): McpServer {
   const server = new McpServer(
     { name: 'mcp-gifs', version: VERSION, title: klipy ? 'GIF finder (KLIPY + Wikimedia Commons + Openverse)' : 'GIF finder (Wikimedia Commons + Openverse)' },
     {
+      // The tool list is fixed at startup. Advertising listChanged would make
+      // subscriptions/listen hold the HTTP response open until the platform
+      // timeout, which a public stateless host cannot afford.
+      capabilities: { tools: { listChanged: false } },
       instructions: klipy
         ? 'Find animated GIFs by keyword, including the reaction/meme GIFs chat apps show. GIF search is powered by KLIPY, with openly licensed GIFs from Wikimedia Commons and Openverse as a separate fallback. Use trending_gifs when there is no search text. Always show the attribution line with any GIF you display. For KLIPY results: show "Powered by KLIPY", keep KLIPY\'s order, load media from the returned URLs (never re-host), do not mix KLIPY GIFs with other providers in one set, and label any search box you show "Search KLIPY".'
         : 'Find openly licensed animated GIFs by keyword. Results come from Wikimedia Commons (primary) and Openverse (fallback); they skew documentary/educational rather than meme-style. Always show the attribution line with any GIF you display.',
